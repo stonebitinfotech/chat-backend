@@ -10,7 +10,12 @@ exports.getConversations = async (req, res, next) => {
     const { status, assignedTo, page = 1, limit = 20, search } = req.query;
     const query = { company: req.company._id };
     if (status) query.status = status;
-    if (assignedTo) query.assignedTo = assignedTo === 'me' ? req.user._id : assignedTo;
+    // Agents can only see conversations assigned to them
+    if (req.user.role === 'agent') {
+      query.assignedTo = req.user._id;
+    } else if (assignedTo) {
+      query.assignedTo = assignedTo === 'me' ? req.user._id : assignedTo;
+    }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const conversations = await Conversation.find(query)
@@ -41,6 +46,10 @@ exports.getConversation = async (req, res, next) => {
 
     if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found.' });
 
+    if (req.user.role === 'agent' && conversation.assignedTo?._id?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'This conversation is not assigned to you.' });
+    }
+
     await Conversation.findByIdAndUpdate(req.params.id, { 'unreadCount.agent': 0 });
 
     res.json({ success: true, data: conversation });
@@ -65,6 +74,10 @@ exports.assignConversation = async (req, res, next) => {
 
     const io = req.app.get('io');
     io.to(`company_${req.company._id}`).emit('conversation:assigned', { conversation, agentId });
+    io.to(`conversation_${conversation._id}`).emit('conversation:assigned', {
+      agentId,
+      agent: { name: agent.name, avatar: agent.avatar || null, isOnline: agent.isOnline },
+    });
 
     await Notification.create({
       company: req.company._id,

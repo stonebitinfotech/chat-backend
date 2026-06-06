@@ -47,6 +47,13 @@ const initializeSocket = (io) => {
 
   const handleAgentConnection = async (socket, io, agentSockets) => {
     const user = socket.user;
+
+    if (!user.company) {
+      socket.emit('error', { message: 'No company associated with this account.' });
+      socket.disconnect(true);
+      return;
+    }
+
     const companyId = user.company._id.toString();
 
     agentSockets.set(user._id.toString(), socket.id);
@@ -54,6 +61,7 @@ const initializeSocket = (io) => {
     await User.findByIdAndUpdate(user._id, { isOnline: true, lastSeen: new Date() });
     socket.join(`company_${companyId}`);
     io.to(`company_${companyId}`).emit('agent:online', { agentId: user._id, agent: { name: user.name, avatar: user.avatar || null } });
+    io.to(`visitors_${companyId}`).emit('agent:online', { agentId: user._id, agent: { name: user.name, avatar: user.avatar || null } });
 
     socket.on('conversation:join', async (conversationId) => {
       const conv = await Conversation.findOne({ _id: conversationId, company: companyId });
@@ -88,6 +96,7 @@ const initializeSocket = (io) => {
       agentSockets.delete(user._id.toString());
       await User.findByIdAndUpdate(user._id, { isOnline: false, lastSeen: new Date() });
       io.to(`company_${companyId}`).emit('agent:offline', { agentId: user._id });
+      io.to(`visitors_${companyId}`).emit('agent:offline', { agentId: user._id });
     });
   };
 
@@ -109,6 +118,7 @@ const initializeSocket = (io) => {
     socket.visitorMongoId = visitor._id;
 
     socket.join(`visitor_${visitor._id}`);
+    socket.join(`visitors_${companyMongoId}`);
 
     io.to(`company_${companyMongoId}`).emit('visitor:online', {
       visitorId: visitor._id,
@@ -117,10 +127,11 @@ const initializeSocket = (io) => {
     });
 
     socket.on('visitor:pageview', async ({ page, title }) => {
-      visitor.currentPage = page;
-      visitor.lastSeen = new Date();
-      visitor.pageHistory.push({ url: page, title, visitedAt: new Date() });
-      await visitor.save();
+      await Visitor.findByIdAndUpdate(visitor._id, {
+        currentPage: page,
+        lastSeen: new Date(),
+        $push: { pageHistory: { url: page, title, visitedAt: new Date() } },
+      });
 
       io.to(`company_${companyMongoId}`).emit('visitor:pageview', {
         visitorId: visitor._id,
@@ -145,11 +156,11 @@ const initializeSocket = (io) => {
 
     socket.on('disconnect', async () => {
       visitorSockets.delete(visitor._id.toString());
-      visitor.isOnline = false;
-      visitor.socketId = null;
-      visitor.lastSeen = new Date();
-      await visitor.save();
-
+      await Visitor.findByIdAndUpdate(visitor._id, {
+        isOnline: false,
+        socketId: null,
+        lastSeen: new Date(),
+      });
       io.to(`company_${companyMongoId}`).emit('visitor:offline', { visitorId: visitor._id });
     });
   };

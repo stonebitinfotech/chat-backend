@@ -7,6 +7,9 @@ exports.getMessages = async (req, res, next) => {
     const { page = 1, limit = 50 } = req.query;
     const conversation = await Conversation.findOne({ _id: req.params.conversationId, company: req.company._id });
     if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found.' });
+    if (req.user.role === 'agent' && conversation.assignedTo?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'This conversation is not assigned to you.' });
+    }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const messages = await Message.find({ conversation: req.params.conversationId })
@@ -34,6 +37,9 @@ exports.sendMessage = async (req, res, next) => {
 
     if (!conversation) return res.status(404).json({ success: false, message: 'Conversation not found.' });
     if (conversation.status === 'closed') return res.status(400).json({ success: false, message: 'Cannot send to closed conversation.' });
+    if (req.user.role === 'agent' && conversation.assignedTo?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'You can only send messages in conversations assigned to you.' });
+    }
 
     const attachments = req.files?.map(f => ({
       name: f.originalname,

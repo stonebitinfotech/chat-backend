@@ -7,7 +7,7 @@ router.use(protect);
 
 router.get('/', settingsController.getSettings);
 router.patch('/company', restrictTo('admin'), upload.single('logo'), settingsController.updateCompanySettings);
-router.patch('/widget', restrictTo('admin', 'manager'), settingsController.updateWidgetSettings);
+router.patch('/widget', restrictTo('admin', 'manager'), upload.single('chatImage'), settingsController.updateWidgetSettings);
 router.get('/widget-script', settingsController.getWidgetScript);
 
 module.exports = router;

@@ -18,11 +18,11 @@ const chatRoutes = require('./src/routes/chats');
 const messageRoutes = require('./src/routes/messages');
 const ticketRoutes = require('./src/routes/tickets');
 const analyticsRoutes = require('./src/routes/analytics');
-const billingRoutes = require('./src/routes/billing');
 const settingsRoutes = require('./src/routes/settings');
 const visitorRoutes = require('./src/routes/visitors');
 const widgetRoutes = require('./src/routes/widget');
 const articleRoutes = require('./src/routes/articles');
+const portalRoutes = require('./src/routes/portal');
 
 const app = express();
 const server = http.createServer(app);
@@ -72,7 +72,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use('/api/billing/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(mongoSanitize());
@@ -90,10 +89,10 @@ app.use('/api/chats', chatRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/tickets', ticketRoutes);
 app.use('/api/analytics', analyticsRoutes);
-app.use('/api/billing', billingRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/visitors', visitorRoutes);
 app.use('/api/articles', articleRoutes);
+app.use('/api/portal/:companyId', portalRoutes);
 app.use('/', widgetRoutes);
 
 app.get('/api/health', (req, res) => {

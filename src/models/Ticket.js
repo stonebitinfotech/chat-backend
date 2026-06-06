@@ -14,8 +14,9 @@ const ticketSchema = new mongoose.Schema({
   visitor: { type: mongoose.Schema.Types.ObjectId, ref: 'Visitor', default: null },
   replies: [{
     content: String,
-    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     authorName: String,
+    authorType: { type: String, enum: ['agent', 'customer'], default: 'agent' },
     isInternal: { type: Boolean, default: false },
     attachments: [{ name: String, url: String, mimeType: String, size: Number }],
     createdAt: { type: Date, default: Date.now },
@@ -25,7 +26,7 @@ const ticketSchema = new mongoose.Schema({
   resolvedAt: { type: Date, default: null },
   closedAt: { type: Date, default: null },
   firstResponseAt: { type: Date, default: null },
-  source: { type: String, enum: ['widget', 'email', 'manual', 'api'], default: 'widget' },
+  source: { type: String, enum: ['widget', 'email', 'manual', 'api', 'portal'], default: 'widget' },
 }, { timestamps: true });
 
 ticketSchema.pre('save', async function (next) {

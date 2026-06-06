@@ -5,7 +5,9 @@ const Company = require('../models/Company');
 const Visitor = require('../models/Visitor');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
+const User = require('../models/User');
 const { widgetLimiter } = require('../middleware/rateLimit');
+const { sendNewChatEmail } = require('../services/emailService');
 
 const fs = require('fs');
 
@@ -38,8 +40,8 @@ const widgetImageUpload = multer({
   },
 });
 
-// Resolve widget.js path from project root — works no matter how deep __dirname is
-const WIDGET_FILE = path.resolve(__dirname, '..', '..', '..', 'widget', 'widget.js');
+// widget.js lives inside the backend at public/widget.js
+const WIDGET_FILE = path.resolve(__dirname, '..', '..', 'public', 'widget.js');
 
 const getIO = (req) => req.app.get('io');
 
@@ -104,6 +106,25 @@ router.post('/api/widget/init', widgetLimiter, async (req, res) => {
     const agents = await User.find({ company: company._id, isOnline: true, isSuspended: false }).select('name avatar');
     const firstAgent = agents[0];
 
+    // Find the visitor's most recent conversation (any status)
+    const recentConv = await Conversation.findOne({ company: company._id, visitor: visitor._id })
+      .sort({ updatedAt: -1 })
+      .select('_id status assignedTo')
+      .populate('assignedTo', 'name avatar isOnline');
+
+    let conversation = null;
+    if (recentConv) {
+      conversation = {
+        _id: recentConv._id,
+        status: recentConv.status,
+        assignedAgent: recentConv.assignedTo ? {
+          name: recentConv.assignedTo.name,
+          avatar: recentConv.assignedTo.avatar || null,
+          isOnline: recentConv.assignedTo.isOnline,
+        } : null,
+      };
+    }
+
     res.json({
       success: true,
       data: {
@@ -113,6 +134,7 @@ router.post('/api/widget/init', widgetLimiter, async (req, res) => {
         isOnline: agents.length > 0,
         agentCount: agents.length,
         agent: firstAgent ? { name: firstAgent.name, avatar: firstAgent.avatar || null } : null,
+        conversation,
       },
     });
   } catch (error) {
@@ -154,6 +176,7 @@ router.post('/api/widget/conversation', widgetLimiter, async (req, res) => {
       status: { $in: ['new', 'assigned', 'active'] },
     });
 
+    let isNewConversation = false;
     if (!conversation) {
       conversation = await Conversation.create({
         company: company._id,
@@ -162,6 +185,7 @@ router.post('/api/widget/conversation', widgetLimiter, async (req, res) => {
       });
       visitor.totalChats += 1;
       await visitor.save();
+      isNewConversation = true;
     }
 
     const msg = await Message.create({
@@ -185,6 +209,19 @@ router.post('/api/widget/conversation', widgetLimiter, async (req, res) => {
       io.to(`conversation_${conversation._id}`).emit('message:new', msg);
     }
 
+    if (isNewConversation) {
+      const toEmail = company.notificationEmail || null;
+      if (toEmail) {
+        sendNewChatEmail(toEmail, company.name, visitor, message, company.name).catch(() => {});
+      } else {
+        User.findOne({ company: company._id, role: 'admin' }).select('name email').then(admin => {
+          if (admin && admin.email) {
+            sendNewChatEmail(admin.email, admin.name, visitor, message, company.name).catch(() => {});
+          }
+        }).catch(() => {});
+      }
+    }
+
     res.json({ success: true, data: { conversationId: conversation._id, message: msg } });
   } catch (error) {
     console.error('[Widget] Conversation error:', error.message);
@@ -194,11 +231,19 @@ router.post('/api/widget/conversation', widgetLimiter, async (req, res) => {
 
 router.get('/api/widget/messages/:conversationId', async (req, res) => {
   try {
-    const conversation = await Conversation.findById(req.params.conversationId).select('status');
+    const User = require('../models/User');
+    const conversation = await Conversation.findById(req.params.conversationId).select('status assignedTo');
     const messages = await Message.find({ conversation: req.params.conversationId, isDeleted: { $ne: true } })
       .sort({ createdAt: 1 })
       .limit(100);
-    res.json({ success: true, data: messages, status: conversation ? conversation.status : null });
+
+    let assignedAgent = null;
+    if (conversation?.assignedTo) {
+      const agent = await User.findById(conversation.assignedTo).select('name avatar isOnline');
+      if (agent) assignedAgent = { name: agent.name, avatar: agent.avatar || null, isOnline: agent.isOnline };
+    }
+
+    res.json({ success: true, data: messages, status: conversation ? conversation.status : null, assignedAgent });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

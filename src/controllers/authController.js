@@ -6,6 +6,14 @@ const Company = require('../models/Company');
 const Subscription = require('../models/Subscription');
 const emailService = require('../services/emailService');
 
+async function makeSlug(baseName) {
+  const base = baseName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'company';
+  let slug = base;
+  let i = 1;
+  while (await Company.findOne({ portalSlug: slug })) { slug = `${base}-${i++}`; }
+  return slug;
+}
+
 const signToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '7d' });
 
@@ -27,10 +35,12 @@ exports.register = async (req, res, next) => {
 
     const user = await User.create({ name, email, password, role: 'admin' });
 
+    const cName = companyName || `${name}'s Company`;
     const company = await Company.create({
-      name: companyName || `${name}'s Company`,
+      name: cName,
       owner: user._id,
       plan: 'free',
+      portalSlug: await makeSlug(cName),
     });
 
     await Subscription.create({ company: company._id, plan: 'free' });
