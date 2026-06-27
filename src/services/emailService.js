@@ -126,6 +126,68 @@ exports.sendNewChatEmail = (email, adminName, visitor, firstMessage, companyName
   });
 };
 
+exports.sendNewMessageEmail = (email, adminName, visitor, messageContent, companyName) => {
+  const vName = visitor?.name || 'Anonymous';
+  const vEmail = visitor?.email || null;
+  const preview = messageContent || 'Attachment';
+  const now = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
+  const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body style="margin:0;padding:0;background:#f9fafb;font-family:'Poppins',Arial,sans-serif;">
+  <div style="max-width:560px;margin:40px auto;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
+
+    <div style="background:#ea4e00;padding:28px 32px;">
+      <p style="margin:0;font-size:13px;font-weight:600;color:#fff;letter-spacing:.04em;text-transform:uppercase;">${companyName || 'SBIT - Live Chat'}</p>
+      <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;color:#fff;">New message from visitor</h1>
+    </div>
+
+    <div style="padding:32px;">
+      <p style="margin:0 0 24px;font-size:14px;color:#6b7280;">Hi <strong>${adminName}</strong>, you have a new message in an ongoing chat.</p>
+
+      <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
+        <tr>
+          <td style="padding:10px 0;border-bottom:1px solid #f3f4f6;font-size:13px;color:#9ca3af;width:120px;">Visitor</td>
+          <td style="padding:10px 0;border-bottom:1px solid #f3f4f6;font-size:13px;color:#1a1a2e;font-weight:500;">${vName}</td>
+        </tr>
+        ${vEmail ? `<tr>
+          <td style="padding:10px 0;border-bottom:1px solid #f3f4f6;font-size:13px;color:#9ca3af;">Email</td>
+          <td style="padding:10px 0;border-bottom:1px solid #f3f4f6;font-size:13px;color:#1a1a2e;">${vEmail}</td>
+        </tr>` : ''}
+        <tr>
+          <td style="padding:10px 0;font-size:13px;color:#9ca3af;">Time</td>
+          <td style="padding:10px 0;font-size:13px;color:#1a1a2e;">${now}</td>
+        </tr>
+      </table>
+
+      <div style="background:#f9fafb;border-left:3px solid #ea4e00;border-radius:0 8px 8px 0;padding:14px 16px;margin-bottom:28px;">
+        <p style="margin:0 0 4px;font-size:11px;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.05em;">Message</p>
+        <p style="margin:0;font-size:14px;color:#1a1a2e;line-height:1.6;">${preview}</p>
+      </div>
+
+      <p style="margin:0;font-size:13px;color:#6b7280;line-height:1.6;">Log in to your dashboard to respond to this chat.</p>
+    </div>
+
+    <div style="padding:20px 32px;border-top:1px solid #f3f4f6;background:#f9fafb;">
+      <p style="margin:0;font-size:12px;color:#9ca3af;">This notification was sent by <strong>${companyName || 'SBIT - Live Chat'}</strong>. You are receiving this because you are the account admin.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  return sendEmail({
+    to: email,
+    subject: `New message from ${vName} — ${companyName || 'SBIT - Live Chat'}`,
+    html,
+    text: `Hi ${adminName},\n\nNew message from ${vName}${vEmail ? ' (' + vEmail + ')' : ''}:\n\n${preview}\n\nTime: ${now}\n\nLog in to your dashboard to respond.`,
+  });
+};
+
 exports.sendChatAssignedEmail = (email, name, visitorName) =>
   sendEmail({
     to: email,

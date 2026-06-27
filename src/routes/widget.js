@@ -7,9 +7,22 @@ const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
 const User = require('../models/User');
 const { widgetLimiter } = require('../middleware/rateLimit');
-const { sendNewChatEmail } = require('../services/emailService');
+const { sendNewChatEmail, sendNewMessageEmail } = require('../services/emailService');
 
 const fs = require('fs');
+
+async function notifyAdmin(company, visitor, content, isNewConversation) {
+  const toEmail = company.notificationEmail || null;
+  const send = isNewConversation ? sendNewChatEmail : sendNewMessageEmail;
+  if (toEmail) {
+    send(toEmail, company.name, visitor, content, company.name).catch(() => {});
+  } else {
+    const admin = await User.findOne({ company: company._id, role: 'admin' }).select('name email');
+    if (admin && admin.email) {
+      send(admin.email, admin.name, visitor, content, company.name).catch(() => {});
+    }
+  }
+}
 
 // Image-only upload for widget (JPG, PNG, WebP · max 10 MB · max 5 images)
 // Uses promise-based destination lookup (multer diskStorage supports async via cb)
@@ -209,18 +222,7 @@ router.post('/api/widget/conversation', widgetLimiter, async (req, res) => {
       io.to(`conversation_${conversation._id}`).emit('message:new', msg);
     }
 
-    if (isNewConversation) {
-      const toEmail = company.notificationEmail || null;
-      if (toEmail) {
-        sendNewChatEmail(toEmail, company.name, visitor, message, company.name).catch(() => {});
-      } else {
-        User.findOne({ company: company._id, role: 'admin' }).select('name email').then(admin => {
-          if (admin && admin.email) {
-            sendNewChatEmail(admin.email, admin.name, visitor, message, company.name).catch(() => {});
-          }
-        }).catch(() => {});
-      }
-    }
+    notifyAdmin(company, visitor, message, isNewConversation).catch(() => {});
 
     res.json({ success: true, data: { conversationId: conversation._id, message: msg } });
   } catch (error) {
@@ -289,6 +291,8 @@ router.post('/api/widget/messages/:conversationId', widgetLimiter, widgetImageUp
       io.to(`company_${conversation.company._id}`).emit('message:new', { conversationId: conversation._id, message });
       io.to(`conversation_${conversation._id}`).emit('message:new', message);
     }
+
+    notifyAdmin(conversation.company, visitor, content, false).catch(() => {});
 
     res.status(201).json({ success: true, data: message });
   } catch (error) {
